@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>WasteVision JA — AI Waste Classification</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne+Mono&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Loading Screen -->
+<div class="loading-screen" id="loadingScreen">
+  <div class="load-logo">
+    <div class="load-icon">♻️</div>
+    <div class="load-ring"></div>
+  </div>
+  <p class="load-title">WasteVision JA</p>
+  <p class="load-sub" id="loadingStatus">Initializing TensorFlow.js…</p>
+  <div class="load-bar"><div class="load-bar-fill" id="loadBarFill"></div></div>
+</div>
+
+<!-- App Shell -->
+<div class="app" id="app">
+
+  <!-- Header -->
+  <header class="header">
+    <div class="logo">
+      <span class="logo-icon">♻️</span>
+      <span class="logo-text">Waste<em>Vision</em> JA</span>
+    </div>
+    <div class="header-right">
+      <span class="mode-badge" id="modeBadge">● LIVE</span>
+      <span class="badge-ai">AI</span>
+    </div>
+  </header>
+
+  <!-- Camera Viewport -->
+  <div class="viewport" id="cameraSection">
+
+    <!-- HUD corners -->
+    <div class="hud-corner tl"></div>
+    <div class="hud-corner tr"></div>
+    <div class="hud-corner bl"></div>
+    <div class="hud-corner br"></div>
+
+    <!-- Scan line (live mode only) -->
+    <div class="scan-line" id="scanLine"></div>
+
+    <!-- Video + canvases -->
+    <video id="webcam" autoplay playsinline muted></video>
+    <canvas id="snapshot-canvas"></canvas>
+    <canvas id="detection-canvas"></canvas>
+
+    <!-- Top-left live badge -->
+    <div class="vp-badge left">
+      <span class="live-dot" id="liveDot"></span>
+      <span class="live-label" id="liveLabel">LIVE</span>
+    </div>
+
+    <!-- Top-right FPS -->
+    <div class="vp-badge right mono" id="fpsCounter">-- FPS</div>
+
+    <!-- Capture button -->
+    <div class="capture-row">
+      <button class="capture-btn" id="captureBtn" title="Snap a precise frame for analysis">
+        <span class="capture-icon"></span>
+        <span class="capture-label" id="captureBtnLabel">SNAP</span>
+      </button>
+      <button class="clear-btn hidden" id="clearBtn">↩ LIVE</button>
+    </div>
+
+  </div>
+
+  <!-- Dashboard -->
+  <main class="dashboard" id="dashboard">
+
+    <!-- Energy Card -->
+    <p class="section-label">Energy Recovery Estimate</p>
+    <div class="energy-card">
+      <div class="energy-glyph">⚡</div>
+      <div class="energy-mid">
+        <div class="energy-value mono" id="totalEnergy">0.00 <sub>MJ</sub></div>
+        <div class="energy-caption">Recoverable thermal energy</div>
+      </div>
+      <div class="energy-aside">
+        <div class="equiv-value mono" id="equivHours">0</div>
+        <div class="equiv-label">phone charges</div>
+      </div>
+    </div>
+
+    <!-- Snapshot Accuracy Banner (hidden in live mode) -->
+    <div class="snap-banner hidden" id="snapBanner">
+      <span class="snap-banner-icon">📸</span>
+      <span>Snapshot analysis — motion-blur-free detection</span>
+    </div>
+
+    <!-- Category Grid -->
+    <p class="section-label">Categories Detected</p>
+    <div class="category-grid" id="categoryGrid">
+      <div class="cat-tile" data-cat="Plastic">
+        <div class="cat-ring" style="--c:#42a5f5"></div>
+        <div class="cat-emoji">🧴</div>
+        <div class="cat-count mono" id="countPlastic" style="color:#42a5f5">0</div>
+        <div class="cat-name">Plastic</div>
+      </div>
+      <div class="cat-tile" data-cat="Metal">
+        <div class="cat-ring" style="--c:#78909c"></div>
+        <div class="cat-emoji">🥫</div>
+        <div class="cat-count mono" id="countMetal" style="color:#78909c">0</div>
+        <div class="cat-name">Metal</div>
+      </div>
+      <div class="cat-tile" data-cat="Organic">
+        <div class="cat-ring" style="--c:#66bb6a"></div>
+        <div class="cat-emoji">🍌</div>
+        <div class="cat-count mono" id="countOrganic" style="color:#66bb6a">0</div>
+        <div class="cat-name">Organic</div>
+      </div>
+      <div class="cat-tile" data-cat="Paper">
+        <div class="cat-ring" style="--c:#a1887f"></div>
+        <div class="cat-emoji">📦</div>
+        <div class="cat-count mono" id="countPaper" style="color:#a1887f">0</div>
+        <div class="cat-name">Paper</div>
+      </div>
+      <div class="cat-tile" data-cat="Glass">
+        <div class="cat-ring" style="--c:#ce93d8"></div>
+        <div class="cat-emoji">🍷</div>
+        <div class="cat-count mono" id="countGlass" style="color:#ce93d8">0</div>
+        <div class="cat-name">Glass</div>
+      </div>
+      <div class="cat-tile" data-cat="E-Waste">
+        <div class="cat-ring" style="--c:#ffb74d"></div>
+        <div class="cat-emoji">📱</div>
+        <div class="cat-count mono" id="countEwaste" style="color:#ffb74d">0</div>
+        <div class="cat-name">E-Waste</div>
+      </div>
+    </div>
+
+    <!-- Detections List -->
+    <p class="section-label">Detections</p>
+    <div class="detections-list" id="detectionsList">
+      <div class="empty-state">
+        <div class="empty-icon">📷</div>
+        <p>Point camera at waste items,<br>then tap <strong>SNAP</strong> for a precise analysis.</p>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <p><strong>WasteVision JA</strong> — Built for Jamaica's Waste-to-Energy Future</p>
+    <p class="footer-sub">TensorFlow.js · COCO-SSD · Snap-to-Detect</p>
+  </footer>
+
+</div>
+
+<!-- Error Screen -->
+<div class="error-screen hidden" id="errorScreen">
+  <div class="error-icon">📸</div>
+  <h2 class="error-title">Camera Access Needed</h2>
+  <p class="error-desc">WasteVision JA needs camera permission to detect and classify waste in real-time. Allow camera access then reload.</p>
+  <button class="btn" onclick="location.reload()">Try Again</button>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
